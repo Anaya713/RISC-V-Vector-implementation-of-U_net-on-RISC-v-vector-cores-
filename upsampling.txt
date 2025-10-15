@@ -1,0 +1,41 @@
+#include <stdio.h>
+#include <printf.h>
+
+#define IN_H 2
+#define IN_W 2
+#define SCALE 2
+#define OUT_H (IN_H * SCALE)
+#define OUT_W (IN_W * SCALE)
+
+void upsample_nn(float in[IN_H][IN_W], float out[OUT_H][OUT_W]) {
+    for (int i = 0; i < IN_H; ++i) {
+        for (int j = 0; j < IN_W; ++j) {
+            float val = in[i][j];
+            for (int m = 0; m < SCALE; ++m) {
+                for (int n = 0; n < SCALE; ++n) {
+                    out[i * SCALE + m][j * SCALE + n] = val;
+                }
+            }
+        }
+    }
+}
+
+int main() {
+    float input[IN_H][IN_W] = {
+        {1, 2},
+        {3, 4}
+    };
+    float output[OUT_H][OUT_W] = {0};
+
+    upsample_nn(input, output);
+
+    printf("Upsampled Output (Nearest Neighbor):\n");
+    for (int i = 0; i < OUT_H; ++i) {
+        for (int j = 0; j < OUT_W; ++j) {
+            printf("%.1f ", output[i][j]);
+        }
+        printf("\n");
+  }
+
+    return 0;
+}

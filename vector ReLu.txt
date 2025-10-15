@@ -1,0 +1,61 @@
+#include <stdio.h>
+#include <stdint.h>
+#include <riscv_vector.h>
+#include <printf.h>
+
+#define SIZE 1024
+
+void scalar_ReLu(uint32_t len, const int8_t *vec1, int8_t *vecOut) {
+    for (uint32_t i = 0; i < len; i++) {
+        vecOut[i] = (vec1[i] < 0) ? 0 : vec1[i];
+    }
+}
+
+void vect_ReLu(uint32_t len, const int8_t *vec1, int8_t *vecOut) {
+    size_t vl;
+    vint8m1_t v;
+    int8_t zero = 0;
+
+    while (len > 0) {
+        vl = vsetvl_e8m1(len);
+        v = vle8_v_i8m1(vec1, vl);
+        v = vmax_vx_i8m1(v, zero, vl);
+        vse8_v_i8m1(vecOut, v, vl);
+        vec1 += vl;
+        vecOut += vl;
+        len -= vl;
+    }
+}
+
+uint32_t simple_rand(uint32_t *seed) {
+    *seed = *seed * 1664525 + 1013904223;
+    return *seed;
+}
+
+int main() {
+    int8_t input[SIZE], scalar_out[SIZE], vector_out[SIZE];
+
+    uint32_t seed = 1;
+    for (int i = 0; i < SIZE; i++) {
+        input[i] = (int8_t)((simple_rand(&seed) % 256) - 128);
+    }
+
+    //scalar_ReLu(SIZE, input, scalar_out);
+    vect_ReLu(SIZE, input, vector_out);
+
+    /*for (int i = 0; i < SIZE; i++) {
+        if (scalar_out[i] != vector_out[i]) {
+            printf("Mismatch at index %d: scalar = %d, vector = %d\n",
+                   i, scalar_out[i], vector_out[i]);
+            return 1;
+        }
+    }*/
+
+printf("Index\tInput\tOutput\n");
+    for (int i = 0; i < 16; i++) {  // Print first 16 for brevity
+        printf("%4d\t%4d\t%4d\n", i, input[i], vector_out[i]);
+    }
+
+    //printf(" Outputs match for SIZE = %d\n", SIZE);
+    return 0;
+}

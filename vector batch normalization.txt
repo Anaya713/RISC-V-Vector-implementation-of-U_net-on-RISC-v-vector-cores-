@@ -1,0 +1,139 @@
+#include <math.h>
+#include <riscv_vector.h>
+#include <printf.h>
+
+// === Configurable sizes ===
+#define BATCH_SIZE 1
+#define NUM_CHANNELS 2
+#define HEIGHT 2
+#define WIDTH 2
+#define TOTAL (BATCH_SIZE * NUM_CHANNELS * HEIGHT * WIDTH)
+
+// === Mock ONNX structs ===
+struct onnx_tensor_t {
+    int ndim;
+    int dims[4];       // max rank = 4 for [N,C,H,W]
+    float *datas;
+};
+
+struct operator_pdata_t {
+    float epsilon;
+    float momentum;
+};
+
+struct onnx_node_t {
+    void *priv;
+    struct onnx_tensor_t *inputs[5];
+    struct onnx_tensor_t *outputs[1];
+};
+
+// === Declare static data ===
+float x_data[TOTAL];
+float scale_data[NUM_CHANNELS];
+float bias_data[NUM_CHANNELS];
+float mean_data[NUM_CHANNELS];
+float var_data[NUM_CHANNELS];
+float y_data[TOTAL];
+// === Declare tensors ===
+struct onnx_tensor_t x = {4, {BATCH_SIZE, NUM_CHANNELS, HEIGHT, WIDTH}, x_data};
+struct onnx_tensor_t scale = {1, {NUM_CHANNELS}, scale_data};
+struct onnx_tensor_t bias = {1, {NUM_CHANNELS}, bias_data};
+struct onnx_tensor_t mean = {1, {NUM_CHANNELS}, mean_data};
+struct onnx_tensor_t var = {1, {NUM_CHANNELS}, var_data};
+struct onnx_tensor_t y = {4, {BATCH_SIZE, NUM_CHANNELS, HEIGHT, WIDTH}, y_data};
+
+// === Declare operator node and params ===
+struct operator_pdata_t bn_params = {.epsilon = 1e-5f, .momentum = 0.9f};
+struct onnx_node_t node = {
+    .priv = &bn_params,
+    .inputs = {&x, &scale, &bias, &mean, &var},
+    .outputs = {&y}
+};
+
+// === Fill test data ===
+void fill_data()
+{
+    for (int i = 0; i < TOTAL; i++) x_data[i] = (float)(i + 1);  // 1.0 to TOTAL
+for (int i = 0; i < NUM_CHANNELS; i++) {
+    scale_data[i] = 1.0f;
+    bias_data[i] = 0.0f;
+    mean_data[i] = 0.0f;
+    var_data[i] = 1.0f;
+}
+}
+
+void BatchNormalization_float32_rvv(struct onnx_node_t *n)
+{
+    struct operator_pdata_t *pdat = (struct operator_pdata_t *)n->priv;
+
+    // Input/output tensors
+    struct onnx_tensor_t *x = n->inputs[0];
+    struct onnx_tensor_t *scale = n->inputs[1];
+    struct onnx_tensor_t *b = n->inputs[2];
+ struct onnx_tensor_t *mean = n->inputs[3];
+    struct onnx_tensor_t *var = n->inputs[4];
+    struct onnx_tensor_t *y = n->outputs[0];
+
+    // Data pointers
+    float *px = (float *)x->datas;
+    float *pscale = (float *)scale->datas;
+    float *pb = (float *)b->datas;
+    float *pmean = (float *)mean->datas;
+    float *pvar = (float *)var->datas;
+    float *py = (float *)y->datas;
+
+    // Get dimensions
+    int N = x->dims[0];
+    int C = x->dims[1];
+    int NC = N * C;
+    int channel = 1;
+    for (int i = 2; i < x->ndim; ++i)
+        channel *= x->dims[i];
+
+    for (int j = 0; j < NC; ++j)
+    {
+        int o = j * channel;
+        int jc = j % C;
+
+        float vscale = pscale[jc];
+        float vmean = pmean[jc];
+        float vbias = pb[jc];
+        float vstd = sqrtf(pvar[jc] + pdat->epsilon);
+
+        size_t blkCnt = channel;
+        float *pSrc = px + o;
+        float *pDst = py + o;
+
+        while (blkCnt > 0)
+        {
+            size_t vl = vsetvl_e32m8(blkCnt); // Set VL for remaining elements
+ vfloat32m8_t vx = vle32_v_f32m8(pSrc, vl); // Load x
+
+            vx = vfsub_vf_f32m8(vx, vmean, vl);        // x - mean
+            vx = vfmul_vf_f32m8(vx, vscale, vl);       // * scale
+            vx = vfdiv_vf_f32m8(vx, vstd, vl);         // / sqrt(var + epsilon)
+            vx = vfadd_vf_f32m8(vx, vbias, vl);        // + bias
+
+            vse32_v_f32m8(pDst, vx, vl);               // Store result
+
+            pSrc += vl;
+            pDst += vl;
+            blkCnt -= vl;
+        }
+    }
+}
+
+int main()
+{
+    fill_data();
+
+    BatchNormalization_float32_rvv(&node);
+
+    printf("BatchNorm Output:\n");
+    for (int i = 0; i < TOTAL; i++) {
+        printf("%f ", y_data[i]);
+        if ((i + 1) % (HEIGHT * WIDTH) == 0) printf("\n"); // optional formatting
+    }
+
+    return 0;
+}

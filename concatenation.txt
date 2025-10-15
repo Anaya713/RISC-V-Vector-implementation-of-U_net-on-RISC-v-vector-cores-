@@ -1,0 +1,51 @@
+#include <stdio.h>
+#include <printf.h>
+
+#define H 2
+#define W 2
+#define C 2 // number of channels
+
+void concat_channels(float input1[H][W], float input2[H][W], float output[C][H][W]) {
+    // Channel 0 - input1
+    for (int i = 0; i < H; ++i) {
+        for (int j = 0; j < W; ++j) {
+            output[0][i][j] = input1[i][j];
+        }
+    }
+
+    // Channel 1 - input2
+    for (int i = 0; i < H; ++i) {
+        for (int j = 0; j < W; ++j) {
+            output[1][i][j] = input2[i][j];
+        }
+    }
+}
+
+int main() {
+    float encoder[H][W] = {
+        {1, 2},
+        {3, 4}
+    };
+
+    float decoder[H][W] = {
+        {5, 6},
+        {7, 8}
+    };
+
+    float output[C][H][W] = {0};
+
+    concat_channels(encoder, decoder, output);
+
+    printf("Concatenated Output (Skip Connection):\n");
+    for (int ch = 0; ch < C; ++ch) {
+        printf("Channel %d:\n", ch);
+        for (int i = 0; i < H; ++i) {
+            for (int j = 0; j < W; ++j) {
+                printf("%.1f ", output[ch][i][j]);
+            }
+            printf("\n");
+        }
+    }
+
+    return 0;
+}

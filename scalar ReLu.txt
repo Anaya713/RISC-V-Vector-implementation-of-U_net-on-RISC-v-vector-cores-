@@ -1,0 +1,39 @@
+#include <stdio.h>
+#include <stdint.h>
+#include <printf.h>
+
+#define N 1024
+
+// Scalar ReLU implementation
+void scalar_ReLu(uint32_t len, const int8_t *vec1, int8_t *vecOut) {
+    for (uint32_t i = 0; i < len; i++) {
+        vecOut[i] = (vec1[i] < 0) ? 0 : vec1[i];
+    }
+}
+
+// Lightweight PRNG (no rand())
+uint32_t simple_rand(uint32_t *seed) {
+    *seed = *seed * 1664525 + 1013904223;
+    return *seed;
+}
+
+int main() {
+    int8_t input[N], output[N];
+
+    // Fill input with values between -128 to 127 using PRNG
+    uint32_t seed = 1;
+    for (int i = 0; i < N; i++) {
+        input[i] = (int8_t)((simple_rand(&seed) % 256) - 128);
+    }
+
+    // Perform scalar ReLU
+    scalar_ReLu(N, input, output);
+
+    // Optional: verify or print partial output
+    printf("Index\tInput\tOutput\n");
+    for (int i = 0; i < 16; i++) {  // Print first 16 for brevity
+        printf("%4d\t%4d\t%4d\n", i, input[i], output[i]);
+    }
+
+    return 0;
+}
